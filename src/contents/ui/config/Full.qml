@@ -37,6 +37,10 @@ KCM.SimpleKCM {
     property alias cfg_fullAlbumCoverRounded: fullAlbumCoverRounded.checked
     property alias cfg_fullAlbumCoverRadius: fullAlbumCoverRadius.value
     property alias cfg_hideCanBeRaisedTooltip: hideCanBeRaisedTooltip.checked
+    property alias cfg_coverRecolorEnabled: coverRecolorEnabled.checked
+    property alias cfg_coverMonochromeAmount: coverMonochromeAmount.value
+    property alias cfg_coverTintColor: coverTintColorDialog.value
+    property alias cfg_coverBlendMode: coverBlendModeComboBox.currentIndex
 
     Kirigami.FormLayout {
         id: form
@@ -243,6 +247,54 @@ KCM.SimpleKCM {
             to: 26
             stepSize: 2
             Kirigami.FormData.label: i18n("Album cover radius:")
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Album cover color")
+        }
+
+        CheckBox {
+            id: coverRecolorEnabled
+            Kirigami.FormData.label: i18n("Recolor album cover")
+        }
+
+        Slider {
+            Layout.preferredWidth: 10 * Kirigami.Units.gridUnit
+            enabled: coverRecolorEnabled.checked
+            id: coverMonochromeAmount
+            from: 0
+            to: 100
+            stepSize: 5
+            Kirigami.FormData.label: i18n("Monochrome:")
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Color:")
+
+            Rectangle {
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 2
+                Layout.preferredHeight: Kirigami.Units.gridUnit
+                border.width: 1
+                border.color: Kirigami.Theme.textColor
+                color: coverTintColorDialog.value
+            }
+
+            Button {
+                text: i18n("Choose...")
+                icon.name: "color-picker"
+                enabled: coverRecolorEnabled.checked
+                onClicked: {
+                    coverTintColorDialog.open()
+                }
+            }
+        }
+
+        ComboBox {
+            id: coverBlendModeComboBox
+            enabled: coverRecolorEnabled.checked
+            Kirigami.FormData.label: i18n("Blend mode:")
+            model: [i18n("Color"), i18n("Multiply"), i18n("Soft Light")]
         }
 
         Kirigami.Separator {
@@ -486,5 +538,13 @@ KCM.SimpleKCM {
         id: albumPlaceholderDialog
         property var value: null
         onAccepted: value = selectedFile
+    }
+
+    QtDialogs.ColorDialog {
+        id: coverTintColorDialog
+        title: i18n("Choose a Cover Color")
+        property color value: "#ffffff"
+        selectedColor: value
+        onAccepted: value = selectedColor
     }
 }

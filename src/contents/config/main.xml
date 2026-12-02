@@ -189,5 +189,17 @@
         <entry name="showPlayerSelector" type="Bool">
             <default>false</default>
         </entry>
+        <entry name="coverRecolorEnabled" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="coverMonochromeAmount" type="Int">
+            <default>100</default>
+        </entry>
+        <entry name="coverTintColor" type="Color">
+            <default>255,255,255</default>
+        </entry>
+        <entry name="coverBlendMode" type="Int">
+            <default>0</default>
+        </entry>
     </group>
 </kcfg>

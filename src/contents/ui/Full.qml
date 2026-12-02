@@ -37,6 +37,12 @@ Item {
     property bool fullAlbumCoverRounded: plasmoid.configuration.fullAlbumCoverRounded
     property int albumCoverRadius: plasmoid.configuration.fullAlbumCoverRadius
 
+    // Album-cover recolouring (desktop/full view only)
+    property bool coverRecolorEnabled: plasmoid.configuration.coverRecolorEnabled
+    property int coverMonochromeAmount: plasmoid.configuration.coverMonochromeAmount
+    property color coverTintColor: plasmoid.configuration.coverTintColor
+    property int coverBlendMode: plasmoid.configuration.coverBlendMode
+
     // Override min width if visible content (e.g. playback controls) needs more space
     readonly property int contentMinWidth: row.visible ? row.implicitWidth + 40 : 0
     readonly property int effectiveMinWidth: Math.min(Math.max(configMinWidth, contentMinWidth), maximumWidth)
@@ -203,7 +209,7 @@ Item {
                 hoverEnabled: true
             }
 
-            ImageWithPlaceholder {
+            RecolorCover {
                 visible: !albumCoverBackground
                 id: albumArtNormal
                 anchors.fill: parent
@@ -211,6 +217,11 @@ Item {
 
                 placeholderSource: albumPlaceholder
                 imageSource: player.artUrl
+
+                recolorEnabled: root.coverRecolorEnabled
+                monochromeAmount: root.coverMonochromeAmount
+                tintColor: root.coverTintColor
+                blendMode: root.coverBlendMode
 
                 layer.enabled: root.fullAlbumCoverRounded && root.albumCoverRadius > 0
                 layer.effect: OpacityMask {
