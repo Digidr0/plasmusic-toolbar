@@ -38,6 +38,9 @@ Item {
     property real cellAspect: 1.2
 
     readonly property bool _ready: imgStatus === Image.Ready
+    readonly property bool _hasSource: imageSource !== undefined && imageSource !== null
+                                     && String(imageSource).length > 0
+    readonly property bool _failed: imgStatus === Image.Error
 
     // Keep the artwork's intrinsic size so Full.qml can derive the aspect
     // ratio from this item, exactly like it did from ImageWithPlaceholder.
@@ -149,11 +152,14 @@ Item {
         onStatusChanged: root.imgStatus = status
     }
 
-    // Plain artwork / placeholder, shown when ASCII is off or the image failed.
+    // Plain artwork / placeholder. Shown only when ASCII is off or the artwork is
+    // definitively missing; while a new track loads, the canvas keeps showing the
+    // previous artwork instead of a flashing placeholder.
     ImageWithPlaceholder {
         id: _plain
         anchors.fill: parent
-        visible: !root.asciiEnabled || !root._ready
+        visible: !root.asciiEnabled || !root._hasSource
+                 || (root._failed && !_canvas._loaded)
         placeholderSource: root.placeholderSource
         imageSource: root.imageSource
         fillMode: Image.PreserveAspectFit
@@ -170,8 +176,14 @@ Item {
         visible: root.asciiEnabled
 
         property bool _loaded: false
-        // Set whenever an input changes; cleared once the image is in hand.
+        // True while the current URL still has to be fetched. Cleared as soon
+        // as a paint with the real image has been done.
         property bool _pending: false
+        // URL the canvas wants to show (may differ from _loadUrl while a new
+        // track is being loaded).
+        property string _targetUrl: ""
+        // Give up after ~5 s of failed fetches instead of polling forever.
+        property int _tries: 0
 
         onAvailableChanged: _tryLoad()
         onWidthChanged: requestPaint()
@@ -189,26 +201,39 @@ Item {
         }
 
         function _tryLoad() {
-            if (!_pending || !available || !root.asciiEnabled)
+            if (!available || !root.asciiEnabled)
                 return;
 
             var u = _url();
             if (!u || !root._ready)
                 return;                     // wait for onImgStatusChanged
 
-            if (_loaded && u === root._loadUrl) {
-                _pending = false;
+            if (u === _targetUrl && _loaded && !_pending) {
                 requestPaint();
                 return;
             }
-            if (root._loadUrl && root._loadUrl !== u)
-                unloadImage(root._loadUrl);
+
+            // A different track started loading. Keep the previous artwork on
+            // screen until the new bitmap is in hand, so the cover does not
+            // flash empty between tracks; the swap happens in _finishLoad().
+            if (u !== _targetUrl) {
+                _targetUrl = u;
+                _pending = true;
+                _tries = 0;
+            }
 
             if (isImageLoaded(u) && !isImageError(u)) {
                 // The image is already in Qt's shared image cache (the probe
                 // Image loaded the very same URL), in which case loadImage()
                 // never emits imageLoaded(). Adopt it straight away.
                 _finishLoad(u);
+                return;
+            }
+
+            // Stop polling if the artwork simply cannot be fetched (broken URL,
+            // vanished temp file): 120 ms * 40 = ~5 s.
+            if (++_tries > 40) {
+                _pending = false;
                 return;
             }
 
@@ -219,15 +244,23 @@ Item {
         }
 
         function _finishLoad(u) {
-            if (u === root._loadUrl && _loaded) {
-                _pending = false;
-                requestPaint();
+            if (u !== _targetUrl)
                 return;
-            }
             _pending = false;
+            _tries = 0;
             root._loadUrl = u;
             _loaded = true;
             requestPaint();
+        }
+
+        // Canvas.loadImage() silently drops its work when called outside a paint
+        // pass, and it never reports a cache hit. Poll while a load is pending so
+        // a track change always settles, even without the imageLoaded signal.
+        Timer {
+            interval: 120
+            repeat: true
+            running: _canvas._pending && _canvas.available && root.asciiEnabled && root._ready
+            onTriggered: _canvas._tryLoad()
         }
 
         Connections {
@@ -247,19 +280,16 @@ Item {
 
         Component.onCompleted: _schedule()
 
-        onImageLoaded: _finishLoad(root._loadUrl)
+        onImageLoaded: {
+            // The signal does not say which URL finished; only adopt it if the
+            // file we are waiting for is the one now available.
+            if (_canvas._targetUrl && _canvas.isImageLoaded(_canvas._targetUrl))
+                _canvas._finishLoad(_canvas._targetUrl)
+        }
 
         onPaint: {
             var ctx = getContext("2d");
             ctx.clearRect(0, 0, width, height);
-
-            // loadImage() outside a paint pass can be dropped; if the image is
-            // actually available by the time we paint, finish here.
-            if (!_loaded && _pending && available && root._ready && _url()) {
-                _loaded = isImageLoaded(_url()) && !isImageError(_url());
-                if (_loaded)
-                    root._loadUrl = _url();
-            }
 
             if (!_loaded || width <= 0 || height <= 0)
                 return;
