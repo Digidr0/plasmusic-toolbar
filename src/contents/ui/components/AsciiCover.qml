@@ -32,6 +32,7 @@ Item {
     property int monochromeAmount: 100
     property color tintColor: "#ffffff"
     property int blendMode: 0          // 0 color, 1 multiply, 2 soft light
+    property int tintAmount: 100       // 0 = monochrome only, 100 = full tint
 
     // Cell height / cell width ratio. Glyph ink in a monospace face is about
     // 0.73 em tall against a 0.6 em advance, so ~1.2 keeps cells square-ish.
@@ -101,12 +102,14 @@ Item {
         ];
     }
 
-    // Applies the user's colour pipeline to one sampled pixel.
+    // Applies the user's colour pipeline to one sampled pixel: monochrome first,
+    // then the tint blend, and finally the tint is mixed in by `tintAmount`.
+    // With the amount at 0 the pixel keeps exactly the monochrome result.
     function _shade(r, g, b) {
         if (!root.recolorEnabled)
             return [r, g, b];
 
-        // 1. monochrome
+        // 1. monochrome (also the blend's base)
         var amt = root.monochromeAmount / 100;
         if (amt > 0) {
             var l = _luminance(r, g, b);
@@ -115,7 +118,24 @@ Item {
             b = b + (l - b) * amt;
         }
 
-        // 2. tint blend
+        var strength = Math.max(0, Math.min(100, root.tintAmount)) / 100;
+        if (strength === 0)
+            return [r, g, b];
+
+        var tinted = _tint(r, g, b);
+
+        // 2. cross-fade from the monochrome base to the full tint
+        if (strength >= 1)
+            return tinted;
+        return [
+            r + (tinted[0] - r) * strength,
+            g + (tinted[1] - g) * strength,
+            b + (tinted[2] - b) * strength
+        ];
+    }
+
+    // Blend of the tint colour over one pixel, without the intensity applied.
+    function _tint(r, g, b) {
         var tr = root.tintColor.r * 255;
         var tg = root.tintColor.g * 255;
         var tb = root.tintColor.b * 255;
@@ -275,6 +295,7 @@ Item {
             function onMonochromeAmountChanged() { _canvas.requestPaint() }
             function onTintColorChanged() { _canvas.requestPaint() }
             function onBlendModeChanged() { _canvas.requestPaint() }
+            function onTintAmountChanged() { _canvas.requestPaint() }
             function onRecolorEnabledChanged() { _canvas.requestPaint() }
         }
 

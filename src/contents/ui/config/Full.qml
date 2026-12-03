@@ -40,6 +40,7 @@ KCM.SimpleKCM {
     property alias cfg_coverRecolorEnabled: coverRecolorEnabled.checked
     property alias cfg_coverMonochromeAmount: coverMonochromeAmount.value
     property alias cfg_coverTintColor: coverTintColorDialog.value
+    property alias cfg_coverTintAmount: coverTintAmount.value
     property alias cfg_coverBlendMode: coverBlendModeComboBox.currentIndex
     property alias cfg_coverAsciiEnabled: coverAsciiEnabledCheck.checked
     property alias cfg_coverAsciiColumns: coverAsciiColumns.value
@@ -300,6 +301,16 @@ KCM.SimpleKCM {
             enabled: coverRecolorEnabled.checked
             Kirigami.FormData.label: i18n("Blend mode:")
             model: [i18n("Color"), i18n("Multiply"), i18n("Soft Light")]
+        }
+
+        Slider {
+            Layout.preferredWidth: 10 * Kirigami.Units.gridUnit
+            enabled: coverRecolorEnabled.checked
+            id: coverTintAmount
+            from: 0
+            to: 100
+            stepSize: 5
+            Kirigami.FormData.label: i18n("Intensity:")
         }
 
         CheckBox {

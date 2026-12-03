@@ -41,6 +41,7 @@ Item {
     property bool coverRecolorEnabled: plasmoid.configuration.coverRecolorEnabled
     property int coverMonochromeAmount: plasmoid.configuration.coverMonochromeAmount
     property color coverTintColor: plasmoid.configuration.coverTintColor
+    property int coverTintAmount: plasmoid.configuration.coverTintAmount
     property int coverBlendMode: plasmoid.configuration.coverBlendMode
 
     // Album-cover ASCII rendering (desktop/full view only)
@@ -228,6 +229,7 @@ Item {
                 recolorEnabled: root.coverRecolorEnabled
                 monochromeAmount: root.coverMonochromeAmount
                 tintColor: root.coverTintColor
+                tintAmount: root.coverTintAmount
                 blendMode: root.coverBlendMode
 
                 layer.enabled: root.fullAlbumCoverRounded && root.albumCoverRadius > 0
@@ -260,6 +262,7 @@ Item {
                 recolorEnabled: root.coverRecolorEnabled
                 monochromeAmount: root.coverMonochromeAmount
                 tintColor: root.coverTintColor
+                tintAmount: root.coverTintAmount
                 blendMode: root.coverBlendMode
 
                 layer.enabled: root.fullAlbumCoverRounded && root.albumCoverRadius > 0

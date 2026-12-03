@@ -26,6 +26,7 @@ Item {
     property int monochromeAmount: 100          // stage 1: 0–100 %
     property color tintColor: "#ffffff"          // stage 2: colour
     property int blendMode: 0                     // stage 2: index into modes
+    property int tintAmount: 100                  // stage 2: 0–100 % strength
 
     // Blend.mode strings, in the order exposed by the config UI.
     readonly property var blendModes: ["color", "multiply", "softlight"]
@@ -81,11 +82,14 @@ Item {
         desaturation: root.monochromeAmount / 100
     }
 
-    // Opaque snapshot of stage 1 so Blend composites it correctly.
+    // Opaque snapshot of stage 1 so Blend composites it correctly. It is also
+    // the visible base layer: the tint is drawn on top with `tintAmount`
+    // opacity, so intensity 0 shows the artwork exactly as the monochrome
+    // stage left it.
     ShaderEffectSource {
         id: stage1
         anchors.fill: parent
-        visible: false
+        visible: root.recolorEnabled
         sourceItem: monochrome
         hideSource: true
         live: true
@@ -121,9 +125,13 @@ Item {
     }
 
     // --- Final visible result ----------------------------------------------
+    // The monochrome base (stage1) is already on screen; this layer adds the
+    // tint on top with `tintAmount` opacity, which makes the intensity slider
+    // a plain cross-fade between "just monochrome" and "full tint".
     ShaderEffectSource {
         anchors.fill: parent
-        visible: root.recolorEnabled
+        visible: root.recolorEnabled && root.tintAmount > 0
+        opacity: Math.max(0, Math.min(100, root.tintAmount)) / 100
         sourceItem: tintBlend
         hideSource: true
         live: true
