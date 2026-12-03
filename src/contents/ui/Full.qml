@@ -43,6 +43,13 @@ Item {
     property color coverTintColor: plasmoid.configuration.coverTintColor
     property int coverBlendMode: plasmoid.configuration.coverBlendMode
 
+    // Album-cover ASCII rendering (desktop/full view only)
+    property bool coverAsciiEnabled: plasmoid.configuration.coverAsciiEnabled
+    property int coverAsciiColumns: plasmoid.configuration.coverAsciiColumns
+    property int coverAsciiCharset: plasmoid.configuration.coverAsciiCharset
+    property string coverAsciiFont: plasmoid.configuration.coverAsciiFont
+    property bool coverAsciiInvert: plasmoid.configuration.coverAsciiInvert
+
     // Override min width if visible content (e.g. playback controls) needs more space
     readonly property int contentMinWidth: row.visible ? row.implicitWidth + 40 : 0
     readonly property int effectiveMinWidth: Math.min(Math.max(configMinWidth, contentMinWidth), maximumWidth)
@@ -210,7 +217,7 @@ Item {
             }
 
             RecolorCover {
-                visible: !albumCoverBackground
+                visible: !albumCoverBackground && !root.coverAsciiEnabled
                 id: albumArtNormal
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectFit
@@ -234,6 +241,38 @@ Item {
 						}
 					}
 				}
+            }
+
+            AsciiCover {
+                visible: !albumCoverBackground && root.coverAsciiEnabled
+                id: albumArtAscii
+                anchors.fill: parent
+
+                placeholderSource: albumPlaceholder
+                imageSource: player.artUrl
+
+                asciiEnabled: root.coverAsciiEnabled
+                columns: root.coverAsciiColumns
+                charset: root.coverAsciiCharset
+                fontFamily: root.coverAsciiFont
+                invert: root.coverAsciiInvert
+
+                recolorEnabled: root.coverRecolorEnabled
+                monochromeAmount: root.coverMonochromeAmount
+                tintColor: root.coverTintColor
+                blendMode: root.coverBlendMode
+
+                layer.enabled: root.fullAlbumCoverRounded && root.albumCoverRadius > 0
+                layer.effect: OpacityMask {
+                    maskSource: Item {
+                        width: albumArtAscii.width
+                        height: albumArtAscii.height
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: albumCoverRadius
+                        }
+                    }
+                }
             }
         }
 

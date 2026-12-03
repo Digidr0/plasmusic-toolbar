@@ -201,5 +201,20 @@
         <entry name="coverBlendMode" type="Int">
             <default>0</default>
         </entry>
+        <entry name="coverAsciiEnabled" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="coverAsciiColumns" type="Int">
+            <default>48</default>
+        </entry>
+        <entry name="coverAsciiCharset" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="coverAsciiFont" type="String">
+            <default>DejaVu Sans Mono</default>
+        </entry>
+        <entry name="coverAsciiInvert" type="Bool">
+            <default>false</default>
+        </entry>
     </group>
 </kcfg>

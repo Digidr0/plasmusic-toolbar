@@ -1,0 +1,339 @@
+import QtQuick
+
+// Renders the album cover as ASCII / block / dot art, or as pixel squares.
+//
+// Pipeline (per cell):
+//   cover pixel -> [desaturate] -> [blend with tint] -> cell colour
+//   cell luminance -> glyph index
+//
+// The overlay colour is therefore applied BEFORE the ASCII conversion, so every
+// glyph is painted in the recoloured tone of its own spot in the artwork. That
+// is the "colour per cell" mode.
+//
+// Sampling and drawing both happen on one Canvas: the image is first drawn
+// downscaled to columns x rows, read back with getImageData, and the glyphs are
+// then painted on top. Canvas.loadImage() is used because Qt 6 has no
+// CanvasImage type any more (QML's Canvas draws from a URL instead).
+Item {
+    id: root
+
+    // --- inputs -------------------------------------------------------------
+    property var imageSource
+    property string placeholderSource
+
+    property bool asciiEnabled: false
+    property int columns: 48
+    property int charset: 0            // 0 ascii, 1 blocks, 2 dots, 3 pixel squares
+    property string fontFamily: "DejaVu Sans Mono"
+    property bool invert: false
+
+    // Colour pipeline, mirroring RecolorCover.
+    property bool recolorEnabled: false
+    property int monochromeAmount: 100
+    property color tintColor: "#ffffff"
+    property int blendMode: 0          // 0 color, 1 multiply, 2 soft light
+
+    // Cell height / cell width ratio. Glyph ink in a monospace face is about
+    // 0.73 em tall against a 0.6 em advance, so ~1.2 keeps cells square-ish.
+    property real cellAspect: 1.2
+
+    readonly property bool _ready: imgStatus === Image.Ready
+
+    // Keep the artwork's intrinsic size so Full.qml can derive the aspect
+    // ratio from this item, exactly like it did from ImageWithPlaceholder.
+    implicitWidth: _probe.implicitWidth
+    implicitHeight: _probe.implicitHeight
+
+    property int imgStatus: Image.Null
+    property string _loadUrl: ""
+
+    // --- charsets -----------------------------------------------------------
+    readonly property var _ramps: [
+        [" ", ".", ":", "-", "=", "+", "*", "#", "%", "@"],
+        [" ", "\u2591", "\u2592", "\u2593", "\u2588"],
+        [" ", "\u00b7", "\u2022", "\u25cf", "\u25c9"],
+        []                              // pixel squares: drawn with fillRect
+    ]
+
+    // --- helpers ------------------------------------------------------------
+    function _clamp(v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
+
+    function _luminance(r, g, b) {
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    function _rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        var max = Math.max(r, g, b), min = Math.min(r, g, b);
+        var h = 0, s = 0, l = (max + min) / 2;
+        if (max !== min) {
+            var d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+            else if (max === g) h = ((b - r) / d + 2) / 6;
+            else h = ((r - g) / d + 4) / 6;
+        }
+        return { h: h, s: s, l: l };
+    }
+
+    function _hslToRgb(h, s, l) {
+        if (s === 0) {
+            var v = Math.round(l * 255);
+            return [v, v, v];
+        }
+        function hue(p, q, t) {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1 / 6) return p + (q - p) * 6 * t;
+            if (t < 1 / 2) return q;
+            if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+            return p;
+        }
+        var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        var p = 2 * l - q;
+        return [
+            Math.round(hue(p, q, h + 1 / 3) * 255),
+            Math.round(hue(p, q, h) * 255),
+            Math.round(hue(p, q, h - 1 / 3) * 255)
+        ];
+    }
+
+    // Applies the user's colour pipeline to one sampled pixel.
+    function _shade(r, g, b) {
+        if (!root.recolorEnabled)
+            return [r, g, b];
+
+        // 1. monochrome
+        var amt = root.monochromeAmount / 100;
+        if (amt > 0) {
+            var l = _luminance(r, g, b);
+            r = r + (l - r) * amt;
+            g = g + (l - g) * amt;
+            b = b + (l - b) * amt;
+        }
+
+        // 2. tint blend
+        var tr = root.tintColor.r * 255;
+        var tg = root.tintColor.g * 255;
+        var tb = root.tintColor.b * 255;
+
+        if (root.blendMode === 0) {
+            // color: tint hue + saturation, artwork lightness
+            var src = _rgbToHsl(r, g, b);
+            var tint = _rgbToHsl(tr, tg, tb);
+            return _hslToRgb(tint.h, tint.s, src.l);
+        }
+        if (root.blendMode === 1) {
+            // multiply
+            return [
+                _clamp(r * tr / 255), _clamp(g * tg / 255), _clamp(b * tb / 255)
+            ];
+        }
+        // soft light (W3C)
+        function sl(cb, cs) {
+            cb /= 255; cs /= 255;
+            var r = cs < 0.5
+                ? cb - (1 - 2 * cs) * cb * (1 - cb)
+                : cb + (2 * cs - 1) * (Math.sqrt(cb) - cb);
+            return _clamp(r * 255);
+        }
+        return [sl(r, tr), sl(g, tg), sl(b, tb)];
+    }
+
+    // --- hidden probe: intrinsic size + load status -------------------------
+    Image {
+        id: _probe
+        visible: false
+        source: root.imageSource
+        asynchronous: true
+        onStatusChanged: root.imgStatus = status
+    }
+
+    // Plain artwork / placeholder, shown when ASCII is off or the image failed.
+    ImageWithPlaceholder {
+        id: _plain
+        anchors.fill: parent
+        visible: !root.asciiEnabled || !root._ready
+        placeholderSource: root.placeholderSource
+        imageSource: root.imageSource
+        fillMode: Image.PreserveAspectFit
+    }
+
+    // --- the ASCII canvas ---------------------------------------------------
+    Canvas {
+        id: _canvas
+        anchors.fill: parent
+
+        // Stay mounted whenever ASCII mode is on: Canvas.loadImage() only works
+        // while the item has a render context (`available`), and `available`
+        // itself is only set once the canvas would be painted.
+        visible: root.asciiEnabled
+
+        property bool _loaded: false
+        // Set whenever an input changes; cleared once the image is in hand.
+        property bool _pending: false
+
+        onAvailableChanged: _tryLoad()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+
+        function _url() {
+            return root.imageSource ? String(root.imageSource) : "";
+        }
+
+        // Request a (re)load; the work itself waits for `available` and for the
+        // probe image to reach Image.Ready.
+        function _schedule() {
+            _pending = true;
+            _tryLoad();
+        }
+
+        function _tryLoad() {
+            if (!_pending || !available || !root.asciiEnabled)
+                return;
+
+            var u = _url();
+            if (!u || !root._ready)
+                return;                     // wait for onImgStatusChanged
+
+            if (_loaded && u === root._loadUrl) {
+                _pending = false;
+                requestPaint();
+                return;
+            }
+            if (root._loadUrl && root._loadUrl !== u)
+                unloadImage(root._loadUrl);
+
+            if (isImageLoaded(u) && !isImageError(u)) {
+                // The image is already in Qt's shared image cache (the probe
+                // Image loaded the very same URL), in which case loadImage()
+                // never emits imageLoaded(). Adopt it straight away.
+                _finishLoad(u);
+                return;
+            }
+
+            loadImage(u);
+            // loadImage() only starts the fetch during a paint pass, so an
+            // explicit repaint is required when called outside one.
+            requestPaint();
+        }
+
+        function _finishLoad(u) {
+            if (u === root._loadUrl && _loaded) {
+                _pending = false;
+                requestPaint();
+                return;
+            }
+            _pending = false;
+            root._loadUrl = u;
+            _loaded = true;
+            requestPaint();
+        }
+
+        Connections {
+            target: root
+            function onImageSourceChanged() { _canvas._schedule() }
+            function onImgStatusChanged() { _canvas._schedule() }
+            function onAsciiEnabledChanged() { _canvas._schedule() }
+            function onColumnsChanged() { _canvas._schedule() }
+            function onCharsetChanged() { _canvas.requestPaint() }
+            function onInvertChanged() { _canvas.requestPaint() }
+            function onFontFamilyChanged() { _canvas.requestPaint() }
+            function onMonochromeAmountChanged() { _canvas.requestPaint() }
+            function onTintColorChanged() { _canvas.requestPaint() }
+            function onBlendModeChanged() { _canvas.requestPaint() }
+            function onRecolorEnabledChanged() { _canvas.requestPaint() }
+        }
+
+        Component.onCompleted: _schedule()
+
+        onImageLoaded: _finishLoad(root._loadUrl)
+
+        onPaint: {
+            var ctx = getContext("2d");
+            ctx.clearRect(0, 0, width, height);
+
+            // loadImage() outside a paint pass can be dropped; if the image is
+            // actually available by the time we paint, finish here.
+            if (!_loaded && _pending && available && root._ready && _url()) {
+                _loaded = isImageLoaded(_url()) && !isImageError(_url());
+                if (_loaded)
+                    root._loadUrl = _url();
+            }
+
+            if (!_loaded || width <= 0 || height <= 0)
+                return;
+
+            var u = root._loadUrl;
+            var cols = Math.max(2, Math.round(root.columns));
+            var aspect = Math.max(0.5, root.cellAspect);
+
+            // Cell geometry. A character cell in a monospace face is about
+            // twice as tall as it is wide, so the cell height is the column
+            // width times `cellAspect`. The glyph is sized so its advance
+            // fills the cell width (DejaVu-style advance is ~0.6 em).
+            var cellW = width / cols;
+            var cellH = Math.max(1, cellW * aspect);
+            var fontPx = Math.max(2, Math.round(cellW / 0.6));
+            var rows = Math.max(2, Math.round(height / cellH));
+
+            // 1. Downsample the artwork into a cols x rows bitmap and read it.
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+
+            var sampW = cols, sampH = rows;
+            ctx.drawImage(u, 0, 0, sampW, sampH);
+            var data;
+            try {
+                data = ctx.getImageData(0, 0, sampW, sampH).data;
+            } catch (e) {
+                ctx.restore();
+                return;
+            }
+            ctx.restore();
+
+            // 2. Paint glyphs.
+            var ramp = root._ramps[Math.min(root.charset, root._ramps.length - 1)];
+            var useSquares = (root.charset === 3) || (ramp.length === 0);
+
+            ctx.save();
+            ctx.clearRect(0, 0, width, height);
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.font = fontPx + "px \"" + root.fontFamily + "\"";
+
+            for (var y = 0; y < sampH; y++) {
+                for (var x = 0; x < sampW; x++) {
+                    var i = (y * sampW + x) * 4;
+                    if (data[i + 3] < 8)
+                        continue;
+
+                    var rgb = root._shade(data[i], data[i + 1], data[i + 2]);
+                    var lum = root._luminance(rgb[0], rgb[1], rgb[2]) / 255;
+                    var level = root.invert ? 1 - lum : lum;
+                    var col = "rgb(" + (rgb[0] | 0) + "," + (rgb[1] | 0) + "," + (rgb[2] | 0) + ")";
+
+                    var px = x * cellW;
+                    var py = y * cellH;
+
+                    if (useSquares) {
+                        // Pixel squares with a gap, size follows brightness.
+                        var side = Math.max(1, Math.round(Math.min(cellW, cellH) * (0.45 + 0.55 * level)));
+                        ctx.fillStyle = col;
+                        ctx.fillRect(px + (cellW - side) / 2,
+                                     py + (cellH - side) / 2,
+                                     side, side);
+                        continue;
+                    }
+
+                    var glyph = ramp[Math.round(level * (ramp.length - 1))];
+                    if (glyph === " ")
+                        continue;
+                    ctx.fillStyle = col;
+                    ctx.fillText(glyph, px + cellW / 2, py + cellH / 2);
+                }
+            }
+            ctx.restore();
+        }
+    }
+}

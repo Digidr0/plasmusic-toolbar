@@ -41,6 +41,11 @@ KCM.SimpleKCM {
     property alias cfg_coverMonochromeAmount: coverMonochromeAmount.value
     property alias cfg_coverTintColor: coverTintColorDialog.value
     property alias cfg_coverBlendMode: coverBlendModeComboBox.currentIndex
+    property alias cfg_coverAsciiEnabled: coverAsciiEnabledCheck.checked
+    property alias cfg_coverAsciiColumns: coverAsciiColumns.value
+    property alias cfg_coverAsciiCharset: coverAsciiCharsetCombo.currentIndex
+    property alias cfg_coverAsciiFont: coverAsciiFontDialog.value
+    property alias cfg_coverAsciiInvert: coverAsciiInvertCheck.checked
 
     Kirigami.FormLayout {
         id: form
@@ -297,6 +302,53 @@ KCM.SimpleKCM {
             model: [i18n("Color"), i18n("Multiply"), i18n("Soft Light")]
         }
 
+        CheckBox {
+            id: coverAsciiEnabledCheck
+            Kirigami.FormData.label: i18n("ASCII art:")
+            text: i18n("Render cover as characters")
+        }
+
+        Slider {
+            id: coverAsciiColumns
+            Layout.preferredWidth: 10 * Kirigami.Units.gridUnit
+            enabled: coverAsciiEnabledCheck.checked
+            from: 16
+            to: 120
+            stepSize: 1
+            Kirigami.FormData.label: i18n("Columns:")
+        }
+
+        ComboBox {
+            id: coverAsciiCharsetCombo
+            enabled: coverAsciiEnabledCheck.checked
+            Kirigami.FormData.label: i18n("Characters:")
+            model: [i18n("ASCII ramp"), i18n("Blocks"), i18n("Dots"), i18n("Pixel squares")]
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Font:")
+
+            Label {
+                text: coverAsciiFontDialog.value || i18n("Default")
+                elide: Text.ElideRight
+                Layout.maximumWidth: 12 * Kirigami.Units.gridUnit
+            }
+
+            Button {
+                text: i18n("Choose...")
+                icon.name: "preferences-desktop-font"
+                enabled: coverAsciiEnabledCheck.checked
+                onClicked: coverAsciiFontDialog.open()
+            }
+        }
+
+        CheckBox {
+            id: coverAsciiInvertCheck
+            enabled: coverAsciiEnabledCheck.checked
+            Kirigami.FormData.label: i18n("Invert:")
+            text: i18n("Dark glyphs on light areas")
+        }
+
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: i18n("Song Text Customization")
@@ -546,5 +598,15 @@ KCM.SimpleKCM {
         property color value: "#ffffff"
         selectedColor: value
         onAccepted: value = selectedColor
+    }
+
+    QtDialogs.FontDialog {
+        id: coverAsciiFontDialog
+        title: i18n("Choose a Font for ASCII Art")
+        // The stored value is the family name; restore the full font so the
+        // dialog opens on the current choice.
+        property string value: ""
+        currentFont: Qt.font({ family: value })
+        onAccepted: value = selectedFont.family
     }
 }
