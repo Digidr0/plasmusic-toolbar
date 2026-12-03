@@ -252,7 +252,9 @@ KCM.SimpleKCM {
             from: 2
             to: 26
             stepSize: 2
-            Kirigami.FormData.label: i18n("Album cover radius:")
+            // Pixels for the regular cover; ASCII art rounds block by block, so
+            // the same value counts whole characters there.
+            Kirigami.FormData.label: i18n("Album cover radius (px / blocks):")
         }
 
         Kirigami.Separator {

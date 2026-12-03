@@ -27,6 +27,11 @@ Item {
     property string fontFamily: "DejaVu Sans Mono"
     property bool invert: false
 
+    // Corner rounding. `cornerRadius` reuses the regular cover's radius slider
+    // but counts whole blocks here, so the mask cuts along the character grid.
+    property bool rounded: false
+    property int cornerRadius: 0
+
     // Colour pipeline, mirroring RecolorCover.
     property bool recolorEnabled: false
     property int monochromeAmount: 100
@@ -132,6 +137,45 @@ Item {
             g + (tinted[1] - g) * strength,
             b + (tinted[2] - b) * strength
         ];
+    }
+
+    // Pixel-art corner rounding, in cell units. A block is dropped when its
+    // centre lies outside the quarter-circle that rounds the nearest corner:
+    //
+    //     (x - cx)² + (y - cy)² > (r - 0.5)²   ->  drop
+    //
+    // x/y are block centres (block index + 0.5); cx/cy are the corner-circle
+    // centres, `r` blocks in from both edges, so each circle is a quarter arc
+    // that rounds its corner. The 0.5 term compensates for testing block
+    // centres instead of block corners, which keeps the arc pixel-crisp
+    // instead of leaving ragged edges. The radius never exceeds half the grid,
+    // so the four circles cannot overlap and the mask stays symmetric.
+    function _outsideCorner(x, y, cx, cy, r) {
+        var dx = x - cx;
+        var dy = y - cy;
+        var limit = r - 0.5;
+        return dx * dx + dy * dy > limit * limit;
+    }
+
+    // Returns true when the block at (col, row) survives the rounding mask.
+    function _keepCell(col, row, cols, rows, r) {
+        if (!(r > 0))
+            return true;
+
+        var x = col + 0.5;
+        var y = row + 0.5;
+        var cut = false;
+
+        if (x < r && y < r)
+            cut = _outsideCorner(x, y, r, r, r);                        // top-left
+        else if (x > cols - r && y < r)
+            cut = _outsideCorner(x, y, cols - r, r, r);                 // top-right
+        else if (x < r && y > rows - r)
+            cut = _outsideCorner(x, y, r, rows - r, r);                 // bottom-left
+        else if (x > cols - r && y > rows - r)
+            cut = _outsideCorner(x, y, cols - r, rows - r, r);          // bottom-right
+
+        return !cut;
     }
 
     // Blend of the tint colour over one pixel, without the intensity applied.
@@ -297,6 +341,8 @@ Item {
             function onBlendModeChanged() { _canvas.requestPaint() }
             function onTintAmountChanged() { _canvas.requestPaint() }
             function onRecolorEnabledChanged() { _canvas.requestPaint() }
+            function onRoundedChanged() { _canvas.requestPaint() }
+            function onCornerRadiusChanged() { _canvas.requestPaint() }
         }
 
         Component.onCompleted: _schedule()
@@ -328,6 +374,14 @@ Item {
             var fontPx = Math.max(2, Math.round(cellW / 0.6));
             var rows = Math.max(2, Math.round(height / cellH));
 
+            // Corner rounding: the rounding slider is reused as the radius in whole
+            // blocks, so it grows smoothly from a nibbled corner to a full arc.
+            // Never ask for more than half the grid, otherwise the four corner
+            // circles would overlap and erase the whole artwork.
+            var radiusCells = 0;
+            if (root.rounded && root.cornerRadius > 0)
+                radiusCells = Math.min(root.cornerRadius, Math.min(cols, rows) / 2);
+
             // 1. Downsample the artwork into a cols x rows bitmap and read it.
             ctx.save();
             ctx.imageSmoothingEnabled = true;
@@ -355,6 +409,9 @@ Item {
 
             for (var y = 0; y < sampH; y++) {
                 for (var x = 0; x < sampW; x++) {
+                    if (!root._keepCell(x, y, sampW, sampH, radiusCells))
+                        continue;
+
                     var i = (y * sampW + x) * 4;
                     if (data[i + 3] < 8)
                         continue;

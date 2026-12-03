@@ -25,7 +25,7 @@ PlasMusic Toolbar is a KDE Plasma widget that shows the current playback informa
 - **🖥️ Flexible Layout** — Works in horizontal and vertical panels, and as a desktop widget.
 - **🎨 Deep Customization** — Icon, album cover, fonts, panel visibility of icon/text/controls, scrolling text behavior, and more.
 - **🌈 Album Cover Recolour** *(this fork)* — Make the desktop widget's album cover monochrome (0–100 %) and tint it with any colour using Color, Multiply or Soft Light blending. An intensity slider cross-fades between the monochrome result and the full tint, so 0 % keeps the artwork untouched by the colour.
-- **🔤 Album Cover ASCII Art** *(this fork)* — Render the desktop widget's cover from characters: an ASCII ramp, block elements, dots, or spaced pixel squares. Configurable column count (16–120), any installed font, and an invert option. Recolour applies first, so every glyph carries the tinted tone of its own spot in the artwork.
+- **🔤 Album Cover ASCII Art** *(this fork)* — Render the desktop widget's cover from characters: an ASCII ramp, block elements, dots, or spaced pixel squares. Configurable column count (16–120), any installed font, and an invert option. Recolour applies first, so every glyph carries the tinted tone of its own spot in the artwork. Corner rounding is pixel-art: whole blocks outside a quarter circle are dropped, using the same radius slider as the regular cover (there it counts blocks instead of pixels).
 
 All media info (title, artist, cover art url, playback state) is read from your media player via **[MPRIS2](https://specifications.freedesktop.org/mpris-spec/latest/)**. The same interface is used to send playback and other commands back to the player.
 

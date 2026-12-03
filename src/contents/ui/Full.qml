@@ -265,17 +265,11 @@ Item {
                 tintAmount: root.coverTintAmount
                 blendMode: root.coverBlendMode
 
-                layer.enabled: root.fullAlbumCoverRounded && root.albumCoverRadius > 0
-                layer.effect: OpacityMask {
-                    maskSource: Item {
-                        width: albumArtAscii.width
-                        height: albumArtAscii.height
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: albumCoverRadius
-                        }
-                    }
-                }
+                // ASCII rounds itself by dropping whole cells, so it must not
+                // also get the smooth QML mask (that would cut the remaining
+                // blocks and defeat the pixel-art look).
+                rounded: root.fullAlbumCoverRounded
+                cornerRadius: root.albumCoverRadius
             }
         }
 
